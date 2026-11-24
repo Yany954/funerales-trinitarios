@@ -2,7 +2,7 @@ import { Afiliado, Beneficiario } from "../../domain/entities/afiliado";
 import { Pago } from "../../domain/entities/pago";
 import { Servicio } from "../../domain/entities/servicio";
 import { BeneficiarioVista, PagoVista, ServicioVista, VistaAfiliado } from "../../domain/entities/vista-afiliado";
-import { contarBeneficiariosQueOcupanCupo, limiteBeneficiariosDelPlan } from "../../domain/value-objects/cupo-beneficiarios";
+import { contarUsoDeCupo, limiteBeneficiariosDelPlan } from "../../domain/value-objects/cupo-beneficiarios";
 import { estaRetirado } from "../../domain/value-objects/estado-beneficiario";
 import { cubiertoHasta } from "../../domain/value-objects/mora";
 import { enmascararCedula } from "../../domain/value-objects/cedula";
@@ -89,8 +89,8 @@ export function construirVistaAfiliado(datos: {
           cuotaMensual: a.valorCuotaMensual ?? 0,
           cubiertoHasta: inicioPlan ? cubiertoHasta(inicioPlan, a.periodoCubiertoHasta ?? undefined) : null,
           cupo: {
-            usados: contarBeneficiariosQueOcupanCupo(a.beneficiarios ?? [], anio),
-            limite: limiteBeneficiariosDelPlan(nombrePlan ?? undefined, a.sede),
+            usados: contarUsoDeCupo(a.beneficiarios ?? [], anio, a.antiguo),
+            limite: limiteBeneficiariosDelPlan(nombrePlan ?? undefined, a.sede, a.antiguo),
           },
           beneficios: beneficiosDelPlan(nombrePlan, datos.beneficiosGuardados),
           beneficiarios: (a.beneficiarios ?? []).map(beneficiario),

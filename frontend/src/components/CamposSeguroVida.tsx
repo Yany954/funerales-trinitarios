@@ -4,6 +4,8 @@ import CampoPrecio from "./CampoPrecio";
 import { PARENTESCOS } from "../utils/parentescos";
 import { beneficiariosDelSeguro, MAXIMO_BENEFICIARIOS_SEGURO } from "../types";
 import type { BeneficiarioSeguro, SeguroVida, SeguroVidaEntrada } from "../types";
+import { listaPreciosParaFecha } from "../utils/preciosSeguroVida";
+import { formatoPesos } from "../utils/formato";
 
 interface Props {
   /** Al activar el seguro se pide la fecha de inicio de vigencia, que es también la del primer pago. */
@@ -62,6 +64,34 @@ export default function CamposSeguroVida({ conPrimerPago, valorInicial }: Props)
     }));
   });
 
+  const [fechaVigencia, setFechaVigencia] = useState(() => (conPrimerPago ? "" : aInputDate(valorInicial?.fechaInicio)));
+  // Cobertura elegida de la lista, "otro" (valor manual) o "" (sin elegir).
+  const [seleccion, setSeleccion] = useState<number | "otro" | "">(() => {
+    if (!valorInicial) return "";
+    const coincide = listaPreciosParaFecha(aInputDate(valorInicial.fechaInicio))?.planes.find(
+      (p) => p.indemnizacion === valorInicial.valorIndemnizacion && p.precio === valorInicial.precioMensual
+    );
+    return coincide ? coincide.indemnizacion : "otro"; // un precio fuera de la lista se conserva tal cual
+  });
+  const [valorManual, setValorManual] = useState({ precio: valorInicial?.precioMensual, indemnizacion: valorInicial?.valorIndemnizacion });
+
+  const listaPrecios = listaPreciosParaFecha(fechaVigencia);
+  const planElegido = typeof seleccion === "number" ? listaPrecios?.planes.find((p) => p.indemnizacion === seleccion) : undefined;
+
+  function cambiarFechaVigencia(nueva: string) {
+    setFechaVigencia(nueva);
+    if (typeof seleccion !== "number") return;
+    const nuevaLista = listaPreciosParaFecha(nueva);
+    const mismoPlan = nuevaLista?.planes.find((p) => p.indemnizacion === seleccion);
+    if (valorInicial && mismoPlan?.precio !== planElegido?.precio) {
+      // Un seguro ya guardado no cambia de precio solo por corregir la fecha.
+      setValorManual({ precio: planElegido?.precio, indemnizacion: planElegido?.indemnizacion });
+      setSeleccion("otro");
+    } else if (!mismoPlan) {
+      setSeleccion(nuevaLista ? "" : "otro");
+    }
+  }
+
   const suma = Math.round(filas.reduce((t, f) => t + (Number(f.porcentaje) || 0), 0) * 100) / 100;
   const sumaCorrecta = Math.abs(suma - 100) <= 0.01;
 
@@ -74,25 +104,65 @@ export default function CamposSeguroVida({ conPrimerPago, valorInicial }: Props)
       <p className="text-sm font-medium text-vino-900">Seguro de vida</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-xs text-tinta/70">Precio mensual del seguro</label>
-          <CampoPrecio name="seguro_precioMensual" required valorInicial={valorInicial?.precioMensual} placeholder="Precio mensual" />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs text-tinta/70">Valor de indemnización que cubre</label>
-          <CampoPrecio name="seguro_valorIndemnizacion" required valorInicial={valorInicial?.valorIndemnizacion} placeholder="Indemnización" />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs text-tinta/70">Fecha inicio vigencia</label>
+          <label htmlFor="seguro-fecha-vigencia" className="mb-1 block text-xs text-tinta/70">Fecha inicio vigencia</label>
           <input
+            id="seguro-fecha-vigencia"
             name={conPrimerPago ? "seguro_fechaPago" : "seguro_fechaInicio"}
             type="date"
             min="1900-01-01"
             max="2100-12-31"
             required
-            defaultValue={conPrimerPago ? undefined : aInputDate(valorInicial?.fechaInicio)}
+            value={fechaVigencia}
+            onChange={(e) => cambiarFechaVigencia(e.target.value)}
             className={clase}
           />
         </div>
+        <div>
+          <label htmlFor="seguro-plan" className="mb-1 block text-xs text-tinta/70">
+            Plan del seguro{listaPrecios ? ` (precios ${listaPrecios.desde}-${listaPrecios.hasta})` : ""}
+          </label>
+          <select
+            id="seguro-plan"
+            required
+            disabled={!fechaVigencia}
+            value={String(seleccion)}
+            onChange={(e) => {
+              const v = e.target.value;
+              setSeleccion(v === "otro" ? "otro" : v === "" ? "" : Number(v));
+            }}
+            className={`${clase} disabled:bg-vino-50`}
+          >
+            <option value="">{fechaVigencia ? "Elige un plan…" : "Primero elige la fecha"}</option>
+            {listaPrecios?.planes.map((p) => (
+              <option key={p.indemnizacion} value={p.indemnizacion}>
+                {p.indemnizacion / 1_000_000} millones · {formatoPesos(p.precio)}/mes
+              </option>
+            ))}
+            <option value="otro">Otro valor</option>
+          </select>
+        </div>
+        {planElegido && (
+          <>
+            <input type="hidden" name="seguro_precioMensual" value={planElegido.precio} />
+            <input type="hidden" name="seguro_valorIndemnizacion" value={planElegido.indemnizacion} />
+            <p className="text-xs text-tinta/70 sm:col-span-2">
+              Paga <span className="font-medium text-tinta">{formatoPesos(planElegido.precio)}</span> al mes · cubre{" "}
+              <span className="font-medium text-tinta">{formatoPesos(planElegido.indemnizacion)}</span>
+            </p>
+          </>
+        )}
+        {seleccion === "otro" && (
+          <>
+            <div>
+              <label className="mb-1 block text-xs text-tinta/70">Precio mensual del seguro</label>
+              <CampoPrecio name="seguro_precioMensual" required valorInicial={valorManual.precio} placeholder="Precio mensual" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-tinta/70">Valor de indemnización que cubre</label>
+              <CampoPrecio name="seguro_valorIndemnizacion" required valorInicial={valorManual.indemnizacion} placeholder="Indemnización" />
+            </div>
+          </>
+        )}
       </div>
 
       <div className="flex items-center justify-between">

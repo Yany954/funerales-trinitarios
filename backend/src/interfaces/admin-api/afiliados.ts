@@ -30,15 +30,15 @@ const planesRepo = new PlanesRepositoryFirestore();
 const pagosRepo = new PagosRepositoryFirestore();
 const pagosSeguroRepo = new PagosRepositoryFirestore(COLECCION_PAGOS_SEGURO);
 
-/** Cupos sin costo extra (integral en Pelaya: 8, demás: 7). */
-async function limiteDelPlan(planId: string | undefined, sede: string | undefined): Promise<number> {
+/** Cupos sin costo extra (antiguos: 20, integral en Pelaya: 8, demás: 7). */
+async function limiteDelPlan(planId: string | undefined, sede: string | undefined, antiguo?: boolean): Promise<number> {
   const plan = planId ? await planesRepo.obtenerPorId(planId) : null;
-  return limiteBeneficiariosDelPlan(plan?.nombre, sede);
+  return limiteBeneficiariosDelPlan(plan?.nombre, sede, antiguo);
 }
 
 async function limiteDelAfiliado(afiliadoId: string): Promise<number> {
   const afiliado = await repo.obtenerPorId(afiliadoId);
-  return limiteDelPlan(afiliado?.planId, afiliado?.sede);
+  return limiteDelPlan(afiliado?.planId, afiliado?.sede, afiliado?.antiguo);
 }
 
 // ---------- Helpers de serialización (nunca mandar un Date/Timestamp crudo por la red) ----------
@@ -113,13 +113,15 @@ export const crearAfiliadoFn = onCall<CrearAfiliadoInput>(async (request) => {
     if (!sede || sede === "all") throw new HttpsError("permission-denied", "Tu usuario no tiene una sede asignada.");
     request.data.sede = sede;
   }
-  const limite = await limiteDelPlan(request.data.planId, request.data.sede);
-  let afiliado = await ejecutar(() => crearAfiliado(repo, request.data, metadataHumano(uid), limite));
+  const limite = await limiteDelPlan(request.data.planId, request.data.sede, request.data.antiguo === true);
+  const resultado = await ejecutar(() => crearAfiliado(repo, request.data, metadataHumano(uid), limite));
+  let afiliado = resultado.afiliado;
   const seguro = request.data.seguroVida;
-  if (request.data.tieneSeguroVida && seguro) {
+  // Si ya tenía seguro se conserva: guardarlo otra vez pisaría sus datos.
+  if (request.data.tieneSeguroVida && seguro && !resultado.yaTeniaSeguro) {
     afiliado = await ejecutar(() => guardarSeguroVida(repo, pagosSeguroRepo, { ...seguro, afiliadoId: afiliado.id }, metadataHumano(uid)));
   }
-  return { afiliado: serializarAfiliado(afiliado) };
+  return { afiliado: serializarAfiliado(afiliado), yaTeniaSeguro: resultado.yaTeniaSeguro };
 });
 
 /** El dashboard (y en el futuro el bot de WhatsApp) llama esto para saber si alguien tiene plan. */
@@ -144,7 +146,11 @@ export const actualizarAfiliadoFn = onCall<ActualizarAfiliadoInput>(async (reque
   // El seguro se activa con guardarSeguroVidaFn (necesita precio, beneficiario y primer pago).
   const datos = { ...request.data };
   if (datos.tieneSeguroVida && !afiliado.seguroVida) delete datos.tieneSeguroVida;
-  let actualizado = await ejecutar(() => actualizarAfiliado(repo, datos, metadataHumano(uid)));
+  // Al quitar "antiguo" hay que comparar contra el cupo normal del plan.
+  const limiteNormal = datos.antiguo === false && afiliado.antiguo
+    ? await limiteDelPlan(datos.planId ?? afiliado.planId, afiliado.sede)
+    : undefined;
+  let actualizado = await ejecutar(() => actualizarAfiliado(repo, datos, metadataHumano(uid), limiteNormal));
   if (datos.fechaAfiliacionReal) {
     // Cambiar la fecha de afiliación cambia el día de corte → recalcula el estado.
     await recalcularAfiliadoDesdePagos(repo, pagosRepo, afiliado.id, metadataHumano(uid));

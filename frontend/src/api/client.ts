@@ -144,10 +144,11 @@ export function alCambiarSesion(cb: (user: User | null) => void) {
 // Afiliados y beneficiarios
 // ============================================================
 
-export async function crearAfiliado(input: CrearAfiliadoInput): Promise<Afiliado> {
-  const fn = httpsCallable<CrearAfiliadoInput, { afiliado: Afiliado }>(functions, "crearAfiliadoFn");
+/** `yaTeniaSeguro`: la cédula existía con solo seguro y se le agregó el plan a ese mismo registro. */
+export async function crearAfiliado(input: CrearAfiliadoInput): Promise<{ afiliado: Afiliado; yaTeniaSeguro: boolean }> {
+  const fn = httpsCallable<CrearAfiliadoInput, { afiliado: Afiliado; yaTeniaSeguro: boolean }>(functions, "crearAfiliadoFn");
   const res = await fn(input);
-  return res.data.afiliado;
+  return res.data;
 }
 
 export async function actualizarAfiliado(input: ActualizarAfiliadoInput): Promise<Afiliado> {

@@ -20,7 +20,8 @@ import PanelHistorialServicios from "../components/PanelHistorialServicios";
 import CampoPrecio from "../components/CampoPrecio";
 import { UBICACIONES_POR_SEDE, ubicacionDe } from "../types";
 import { PARENTESCOS } from "../utils/parentescos";
-import { limiteBeneficiariosDelPlan, VALOR_BENEFICIARIO_ADICIONAL } from "../utils/cupoBeneficiarios";
+import { contarBeneficiariosActivos, limiteBeneficiariosDelPlan, LIMITE_BENEFICIARIOS_ANTIGUOS, VALOR_BENEFICIARIO_ADICIONAL } from "../utils/cupoBeneficiarios";
+import Swal from "sweetalert2";
 import { normalizarCedula } from "../utils/cedula";
 import CamposSeguroVida, { leerSeguroDeForm } from "../components/CamposSeguroVida";
 
@@ -69,6 +70,7 @@ export default function Afiliados() {
   const [sedeForm, setSedeForm] = useState<string>("");
   const [planForm, setPlanForm] = useState<string>("");
   const [conSeguroForm, setConSeguroForm] = useState(false);
+  const [antiguoForm, setAntiguoForm] = useState(false);
   const [filtroEstado, setFiltroEstado] = useState<"todos" | Afiliado["estadoPlan"]>("todos");
 
   useEffect(() => {
@@ -106,9 +108,10 @@ export default function Afiliados() {
     "en mora": afiliados.filter((a) => a.estadoPlan === "en mora").length,
     inactivo: afiliados.filter((a) => a.estadoPlan === "inactivo").length,
   };
-  const limitePlan = (planId: string, sede: string | undefined) => limiteBeneficiariosDelPlan(planes.find((p) => p.id === planId)?.nombre, sede);
-  const limiteNuevo = limitePlan(planForm, rol === "admin" ? sedeForm : sedeAsignada ?? undefined);
-  const adicionalesNuevos = beneficiariosNuevo.filter((b, i) => i >= limiteNuevo && b.adicional && b.nombre.trim()).length;
+  const limitePlan = (planId: string, sede: string | undefined, antiguo?: boolean) =>
+    limiteBeneficiariosDelPlan(planes.find((p) => p.id === planId)?.nombre, sede, antiguo);
+  const limiteNuevo = limitePlan(planForm, rol === "admin" ? sedeForm : sedeAsignada ?? undefined, antiguoForm);
+  const adicionalesNuevos = antiguoForm ? 0 : beneficiariosNuevo.filter((b, i) => i >= limiteNuevo && b.adicional && b.nombre.trim()).length;
   const afiliadosFiltrados = filtroEstado === "todos" ? afiliados : afiliados.filter((a) => a.estadoPlan === filtroEstado);
 
   async function manejarBusqueda(e: FormEvent) {
@@ -141,15 +144,21 @@ export default function Afiliados() {
     const form = new FormData(e.currentTarget);
     // Del 8° en adelante solo entran si se marcó el pago adicional.
     const beneficiarios = beneficiariosNuevo
-      .map((b, i) => ({ ...b, adicional: i >= limiteNuevo ? !!b.adicional : undefined }))
+      .map((b, i) => ({ ...b, adicional: !antiguoForm && i >= limiteNuevo ? !!b.adicional : undefined }))
       .filter((b) => b.nombre.trim());
+    if (antiguoForm && beneficiarios.length > LIMITE_BENEFICIARIOS_ANTIGUOS) {
+      setError(`Un afiliado antiguo puede tener máximo ${LIMITE_BENEFICIARIOS_ANTIGUOS} beneficiarios.`);
+      setGuardando(false);
+      return;
+    }
     if (beneficiarios.some((b) => b.adicional === false)) {
       setError(`Para agregar más de ${limiteNuevo} beneficiarios marca el pago de ${formatoPesos(VALOR_BENEFICIARIO_ADICIONAL)}/mes en cada adicional.`);
       setGuardando(false);
       return;
     }
     try {
-      await crearAfiliado({
+      const { yaTeniaSeguro } = await crearAfiliado({
+        antiguo: antiguoForm,
         nombreCompleto: String(form.get("nombreCompleto")),
         cedula: String(form.get("cedula") ?? "").trim(),
         numeroContrato: String(form.get("numeroContrato")),
@@ -167,7 +176,17 @@ export default function Afiliados() {
       setBeneficiariosNuevo([]);
       setPlanForm("");
       setConSeguroForm(false);
+      setAntiguoForm(false);
       (e.target as HTMLFormElement).reset();
+      if (yaTeniaSeguro) {
+        void Swal.fire({
+          title: "Plan agregado",
+          text: "Ya tenía seguro de vida; se le agregó el plan al mismo registro y su seguro quedó igual.",
+          icon: "info",
+          confirmButtonText: "Entendido",
+          confirmButtonColor: "#5E2138",
+        });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar el afiliado.");
     } finally {
@@ -235,9 +254,15 @@ export default function Afiliados() {
               <div key={persona.id} className="rounded-xl border border-vino-100 bg-white p-4">
                 <div className="mb-2 flex items-center justify-between">
                   <p className="font-display text-base text-vino-900">{persona.nombreCompleto}</p>
-                  <span className="rounded-full bg-vino-50 px-2.5 py-1 text-xs text-vino-700">
-                    {persona.esTitular ? "Titular" : `Encontrado como beneficiario (${persona.parentesco})`}
-                  </span>
+                  {!persona.esTitular && beneficiarioDe(afiliado, persona)?.fallecido ? (
+                    <span className="rounded-full bg-tinta/10 px-2.5 py-1 text-xs font-medium text-tinta/70">
+                      Fallecido {formatoFecha(beneficiarioDe(afiliado, persona)?.fechaFallecimiento)} · era beneficiario ({persona.parentesco})
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-vino-50 px-2.5 py-1 text-xs text-vino-700">
+                      {persona.esTitular ? "Titular" : `Encontrado como beneficiario (${persona.parentesco})`}
+                    </span>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-tinta/70 sm:grid-cols-3">
                   <p>Cédula: <span className="text-tinta">{persona.cedula || "—"}</span></p>
@@ -250,7 +275,7 @@ export default function Afiliados() {
                   {persona.esTitular && (
                     <>
                       <p>Estado: <span className="text-tinta">{afiliado.estadoPlan}</span></p>
-                      <p>Beneficiarios: <span className="text-tinta">{afiliado.beneficiarios?.length ?? 0}</span></p>
+                      <p>Beneficiarios activos: <span className="text-tinta">{contarBeneficiariosActivos(afiliado.beneficiarios)}</span></p>
                       <p>Nacimiento: <span className="text-tinta">{formatoFecha(afiliado.fechaNacimiento)} ({calcularEdad(afiliado.fechaNacimiento) ?? "—"} años)</span></p>
                     </>
                   )}
@@ -355,6 +380,10 @@ export default function Afiliados() {
               <input type="checkbox" checked={conSeguroForm} onChange={(e) => setConSeguroForm(e.target.checked)} />
               Tiene seguro de vida
             </label>
+            <label className="flex items-start gap-2 text-sm text-tinta/70 sm:col-span-2">
+              <input type="checkbox" checked={antiguoForm} onChange={(e) => setAntiguoForm(e.target.checked)} className="mt-0.5" />
+              <span>Afiliado antiguo <span className="block text-xs">Hasta {LIMITE_BENEFICIARIOS_ANTIGUOS} beneficiarios sin cobrar {formatoPesos(VALOR_BENEFICIARIO_ADICIONAL)} adicionales. No cambia su cuota.</span></span>
+            </label>
           </div>
           {conSeguroForm && <CamposSeguroVida conPrimerPago />}
           <div className="space-y-2">
@@ -371,7 +400,7 @@ export default function Afiliados() {
                 <button aria-label="Eliminar" type="button" onClick={() => setBeneficiariosNuevo((prev) => prev.filter((_, idx) => idx !== i))} className="col-span-2 rounded-lg py-1.5 text-xs text-red-600 hover:bg-red-50 sm:col-span-1">
                   <Trash2 size={16} className="mx-auto" aria-hidden="true" />
                 </button>
-                {i >= limiteNuevo && (
+                {!antiguoForm && i >= limiteNuevo && (
                   <label className="col-span-2 flex items-center gap-2 text-xs text-amber-700 sm:col-span-5">
                     <input type="checkbox" checked={!!b.adicional} onChange={(e) => actualizarBeneficiarioNuevo(i, "adicional", e.target.checked)} />
                     Pagó {formatoPesos(VALOR_BENEFICIARIO_ADICIONAL)}/mes aparte del plan por adición de beneficiario
@@ -379,16 +408,20 @@ export default function Afiliados() {
                 )}
               </div>
             ))}
-            <button
-              type="button"
-              onClick={() => setBeneficiariosNuevo((prev) => [...prev, { nombre: "", parentesco: "", cedula: "" }])}
-              className="flex items-center gap-1.5 text-sm text-vino-700 hover:underline"
-            >
-              <Plus size={14} />{" "}
-              {beneficiariosNuevo.length >= limiteNuevo
-                ? `Agregar beneficiario adicional (+${formatoPesos(VALOR_BENEFICIARIO_ADICIONAL)}/mes)`
-                : "Agregar beneficiario"}
-            </button>
+            {antiguoForm && beneficiariosNuevo.length >= limiteNuevo ? (
+              <p className="text-xs text-amber-700">Un afiliado antiguo puede tener máximo {limiteNuevo} beneficiarios.</p>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setBeneficiariosNuevo((prev) => [...prev, { nombre: "", parentesco: "", cedula: "" }])}
+                className="flex items-center gap-1.5 text-sm text-vino-700 hover:underline"
+              >
+                <Plus size={14} />{" "}
+                {beneficiariosNuevo.length >= limiteNuevo
+                  ? `Agregar beneficiario adicional (+${formatoPesos(VALOR_BENEFICIARIO_ADICIONAL)}/mes)`
+                  : "Agregar beneficiario"}
+              </button>
+            )}
             {adicionalesNuevos > 0 && (
               <p className="text-xs text-tinta/70">
                 Se sumarán {formatoPesos(adicionalesNuevos * VALOR_BENEFICIARIO_ADICIONAL)} a la cuota mensual por {adicionalesNuevos} beneficiario(s) adicional(es).
@@ -415,7 +448,10 @@ export default function Afiliados() {
             orden: (a: Afiliado) => a.nombreCompleto,
             render: (a: Afiliado) => (
               <div className="min-w-[12rem] max-w-[18rem]">
-                <p className="font-semibold text-tinta">{a.nombreCompleto}</p>
+                <p className="font-semibold text-tinta">
+                  {a.nombreCompleto}
+                  {a.antiguo && <span className="ml-1.5 rounded-full bg-vino-50 px-2 py-0.5 text-xs font-medium text-vino-700">Antiguo</span>}
+                </p>
                 <p className="text-xs text-tinta/60">
                   {[a.cedula ? `C.C. ${a.cedula}` : "Sin cédula", a.numeroContrato ? `Contrato ${a.numeroContrato}` : "Sin contrato"].join(" · ")}
                 </p>
@@ -457,10 +493,10 @@ export default function Afiliados() {
           },
           {
             encabezado: "Beneficiarios",
-            orden: (a: Afiliado) => a.beneficiarios?.length ?? 0,
+            orden: (a: Afiliado) => contarBeneficiariosActivos(a.beneficiarios),
             render: (a: Afiliado) => (
-              <button onClick={() => setAfiliadoBeneficiarios(a)} className="inline-flex items-center gap-1.5 rounded-full bg-vino-50 px-2.5 py-1 text-xs font-medium text-vino-700 hover:bg-vino-100" title="Ver beneficiarios">
-                <Users size={13} aria-hidden="true" /> {a.beneficiarios?.length ?? 0}
+              <button onClick={() => setAfiliadoBeneficiarios(a)} className="inline-flex items-center gap-1.5 rounded-full bg-vino-50 px-2.5 py-1 text-xs font-medium text-vino-700 hover:bg-vino-100" title="Ver beneficiarios (activos)">
+                <Users size={13} aria-hidden="true" /> {contarBeneficiariosActivos(a.beneficiarios)}
               </button>
             ),
           },
@@ -487,7 +523,7 @@ export default function Afiliados() {
       />
       {afiliadoServicios && <PanelHistorialServicios afiliado={afiliadoServicios} onCerrar={() => setAfiliadoServicios(null)} />}
       {afiliadoEditando && <PanelEditarAfiliado afiliado={afiliadoEditando} planes={planes} onCerrar={() => setAfiliadoEditando(null)} />}
-      {afiliadoBeneficiarios && <PanelBeneficiarios afiliado={afiliadoBeneficiarios} limite={limitePlan(afiliadoBeneficiarios.planId, afiliadoBeneficiarios.sede)} onCerrar={() => setAfiliadoBeneficiarios(null)} />}
+      {afiliadoBeneficiarios && <PanelBeneficiarios afiliado={afiliadoBeneficiarios} limite={limitePlan(afiliadoBeneficiarios.planId, afiliadoBeneficiarios.sede, afiliadoBeneficiarios.antiguo)} onCerrar={() => setAfiliadoBeneficiarios(null)} />}
       {afiliadoPagos && <PanelPagos afiliado={afiliadoPagos} onCerrar={() => setAfiliadoPagos(null)} />}
       {afiliadoAccesoApp && <PanelAccesoApp afiliado={afiliadoAccesoApp} onCerrar={() => setAfiliadoAccesoApp(null)} />}
     </div>

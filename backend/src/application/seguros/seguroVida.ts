@@ -2,6 +2,7 @@ import { Afiliado, BeneficiarioSeguro, SeguroVida } from "../../domain/entities/
 import { MetadataCambio } from "../../domain/value-objects/metadata-cambio";
 import { estadoSegunMora, periodoMasReciente } from "../../domain/value-objects/mora";
 import { parsearFechaValida } from "../../domain/value-objects/fecha";
+import { normalizarCedula } from "../../domain/value-objects/cedula";
 import { AfiliadosRepository } from "../ports/afiliados.repository";
 import { PagosRepository } from "../ports/pagos.repository";
 import { registrarPago } from "../pagos/registrarPago.usecase";
@@ -219,6 +220,19 @@ export async function crearTitularSeguro(
   const fechaInicio = parsearFechaValida(input.seguroVida.fechaPago!, "fecha de inicio de vigencia");
   const fechaNacimiento = input.fechaNacimiento ? parsearFechaValida(input.fechaNacimiento, "fecha de nacimiento") : undefined;
   validarEdadTitularSeguro(fechaNacimiento);
+
+  // Sin cédula o nombre en el mensaje: los errores terminan en los logs.
+  if (normalizarCedula(input.cedula)) {
+    const existentes = await afiliadosRepo.buscarTitularesPorCedula(input.cedula!);
+    if (existentes.length > 0) {
+      const existente = existentes[0];
+      throw new Error(
+        existente.soloSeguro
+          ? `Ya existe un titular de seguro de vida con esta cédula (sede ${existente.sede}). No se creó uno nuevo.`
+          : `Ya existe un afiliado con esta cédula (sede ${existente.sede}, contrato ${existente.numeroContrato || "sin número"}). Actívale el seguro desde Afiliados, en Editar.`
+      );
+    }
+  }
 
   const creado = await afiliadosRepo.crear({
     nombreCompleto: input.nombreCompleto.trim(),

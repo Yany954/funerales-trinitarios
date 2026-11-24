@@ -11,7 +11,7 @@ import SubirDocumento from "./SubirDocumento";
 import { formatoFecha, calcularEdad, formatoPesos } from "../utils/formato";
 import {
   contarAdicionalesActivos,
-  contarBeneficiariosQueOcupanCupo,
+  contarUsoDeCupo,
   estaRetirado,
   VALOR_BENEFICIARIO_ADICIONAL,
 } from "../utils/cupoBeneficiarios";
@@ -49,8 +49,8 @@ export default function PanelBeneficiarios({ afiliado, limite, onCerrar }: Props
   const [motivo, setMotivo] = useState("");
   const [procesando, setProcesando] = useState(false);
 
-  const anioActual = new Date().getFullYear();
-  const cupoUsado = contarBeneficiariosQueOcupanCupo(beneficiarios.filter((b) => !b.requierePago), anioActual);
+  const anioActual = new Date().getUTCFullYear(); // igual que el backend
+  const cupoUsado = contarUsoDeCupo(beneficiarios.filter((b) => !b.requierePago), anioActual, afiliado.antiguo);
   const adicionales = contarAdicionalesActivos(beneficiarios);
 
   function actualizarFila<K extends "nombre" | "parentesco" | "cedula" | "fechaNacimiento" | "adicional">(i: number, campo: K, valor: Fila[K]) {
@@ -162,7 +162,7 @@ export default function PanelBeneficiarios({ afiliado, limite, onCerrar }: Props
           <div>
             <h3 className="font-display text-lg text-vino-900">Beneficiarios — {afiliado.nombreCompleto}</h3>
             <p className="text-xs text-tinta/70">
-              Titular, cédula {afiliado.cedula} · {cupoUsado} de {limite} cupos usados en {anioActual}
+              {afiliado.antiguo && "Afiliado antiguo · "}Titular, cédula {afiliado.cedula} · {cupoUsado} de {limite} cupos usados en {anioActual}
               {adicionales > 0 && ` · ${adicionales} adicional(es) (+${formatoPesos(adicionales * VALOR_BENEFICIARIO_ADICIONAL)}/mes)`}
             </p>
           </div>
@@ -181,19 +181,19 @@ export default function PanelBeneficiarios({ afiliado, limite, onCerrar }: Props
             return (
               <div
                 key={i}
-                className={`rounded-lg border p-3 ${b.fallecido ? "border-red-100 bg-red-50/30" : retirado ? "border-amber-100 bg-amber-50/30" : "border-vino-100"}`}
+                className={`rounded-lg border p-3 ${b.fallecido ? "border-tinta/15 bg-tinta/5 text-tinta/60" : retirado ? "border-amber-100 bg-amber-50/30" : "border-vino-100"}`}
               >
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_1fr_9rem_2rem]">
-                  <input placeholder="Nombre" aria-label="Nombre" value={b.nombre} disabled={bloqueado} onChange={(e) => actualizarFila(i, "nombre", e.target.value)} className="w-full rounded-lg border border-vino-100 px-2 py-1.5 text-sm disabled:bg-vino-50" />
-                  <select aria-label="Parentesco" value={b.parentesco} disabled={bloqueado} onChange={(e) => actualizarFila(i, "parentesco", e.target.value)} className="w-full rounded-lg border border-vino-100 px-2 py-1.5 text-sm disabled:bg-vino-50">
+                  <input placeholder="Nombre" aria-label="Nombre" value={b.nombre} disabled={bloqueado} onChange={(e) => actualizarFila(i, "nombre", e.target.value)} className="w-full rounded-lg border border-vino-100 px-2 py-1.5 text-sm disabled:bg-tinta/5 disabled:text-tinta/60" />
+                  <select aria-label="Parentesco" value={b.parentesco} disabled={bloqueado} onChange={(e) => actualizarFila(i, "parentesco", e.target.value)} className="w-full rounded-lg border border-vino-100 px-2 py-1.5 text-sm disabled:bg-tinta/5 disabled:text-tinta/60">
                     <option value="">Parentesco…</option>
                     {PARENTESCOS.map((p) => (
                       <option key={p} value={p}>{p}</option>
                     ))}
                     {b.parentesco && !(PARENTESCOS as readonly string[]).includes(b.parentesco) && <option value={b.parentesco}>{b.parentesco}</option>}
                   </select>
-                  <input placeholder="Cédula (opcional)" aria-label="Cédula (opcional)" value={b.cedula ?? ""} disabled={bloqueado} onChange={(e) => actualizarFila(i, "cedula", e.target.value)} className="w-full rounded-lg border border-vino-100 px-2 py-1.5 text-sm disabled:bg-vino-50" />
-                  <input type="date" min="1900-01-01" max="2100-12-31" value={aInputDate(b.fechaNacimiento)} disabled={bloqueado} onChange={(e) => actualizarFila(i, "fechaNacimiento", e.target.value)} className="w-full rounded-lg border border-vino-100 px-2 py-1.5 text-sm disabled:bg-vino-50" />
+                  <input placeholder="Cédula (opcional)" aria-label="Cédula (opcional)" value={b.cedula ?? ""} disabled={bloqueado} onChange={(e) => actualizarFila(i, "cedula", e.target.value)} className="w-full rounded-lg border border-vino-100 px-2 py-1.5 text-sm disabled:bg-tinta/5 disabled:text-tinta/60" />
+                  <input type="date" min="1900-01-01" max="2100-12-31" value={aInputDate(b.fechaNacimiento)} disabled={bloqueado} onChange={(e) => actualizarFila(i, "fechaNacimiento", e.target.value)} className="w-full rounded-lg border border-vino-100 px-2 py-1.5 text-sm disabled:bg-tinta/5 disabled:text-tinta/60" />
                   {!bloqueado && (
                     <button onClick={() => quitarFila(i, b)} className="flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs text-red-600 hover:bg-red-50 sm:text-transparent">
                       <Trash2 size={16} className="shrink-0" /> <span className="sm:hidden">Quitar beneficiario</span>
@@ -215,8 +215,10 @@ export default function PanelBeneficiarios({ afiliado, limite, onCerrar }: Props
                   )}
 
                   {b.fallecido ? (
-                    <span className="flex flex-wrap items-center gap-1 text-red-700">
-                      <HeartCrack size={12} /> Fallecido {formatoFecha(b.fechaFallecimiento)}
+                    <span className="flex flex-wrap items-center gap-1 text-tinta/70">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-tinta/10 px-2 py-0.5 font-medium">
+                        <HeartCrack size={12} aria-hidden="true" /> Fallecido {formatoFecha(b.fechaFallecimiento)}
+                      </span>
                       {b.certificadoDefuncionURL && (
                         <a href={b.certificadoDefuncionURL} target="_blank" rel="noreferrer" className="underline">Ver certificado</a>
                       )}
@@ -302,6 +304,10 @@ export default function PanelBeneficiarios({ afiliado, limite, onCerrar }: Props
             <button onClick={() => setBeneficiarios((prev) => [...prev, { nombre: "", parentesco: "", cedula: "" }])} className="flex items-center gap-1.5 text-sm text-vino-700 hover:underline">
               <Plus size={14} /> Agregar beneficiario
             </button>
+          ) : afiliado.antiguo ? (
+            <p className="text-xs text-amber-700">
+              Este afiliado antiguo ya tiene el máximo de {limite} beneficiarios. Para agregar otro, registra el retiro de alguno.
+            </p>
           ) : (
             <div className="space-y-1">
               <p className="text-xs text-amber-700">

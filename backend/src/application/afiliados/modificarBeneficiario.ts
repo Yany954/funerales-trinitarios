@@ -4,7 +4,7 @@ import { claveBeneficiario } from "../../domain/value-objects/beneficiario-clave
 import {
   LIMITE_BENEFICIARIOS_POR_ANIO,
   ajusteCuotaPorAdicionales,
-  contarBeneficiariosQueOcupanCupo,
+  contarUsoDeCupo,
 } from "../../domain/value-objects/cupo-beneficiarios";
 import { AfiliadosRepository } from "../ports/afiliados.repository";
 
@@ -32,7 +32,7 @@ export async function modificarBeneficiario(
   const beneficiarios = actual.beneficiarios.map((b) => (claveBeneficiario(b) === clave ? transformar(b) : b));
 
   if (opciones?.verificarCupo) {
-    const ocupados = contarBeneficiariosQueOcupanCupo(beneficiarios, new Date().getFullYear());
+    const ocupados = contarUsoDeCupo(beneficiarios, new Date().getUTCFullYear(), actual.antiguo);
     const limite = opciones.limite ?? LIMITE_BENEFICIARIOS_POR_ANIO;
     if (ocupados > limite) {
       throw new Error(`Reactivarlo superaría el límite de ${limite} beneficiarios. Retira o inactiva a otro primero.`);

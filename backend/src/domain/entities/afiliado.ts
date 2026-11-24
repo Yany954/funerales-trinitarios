@@ -29,6 +29,8 @@ export interface Afiliado {
   seguroVida?: SeguroVida;
   /** Titular que solo tiene seguro de vida (sin plan exequial): no aparece en Afiliados ni en la búsqueda de cubiertos. */
   soloSeguro?: boolean;
+  /** Afiliado antiguo: conserva su cuota y puede tener hasta 20 beneficiarios sin cobro adicional. */
+  antiguo?: boolean;
   observaciones?: string;
   periodoCubiertoHasta?: string | null;
   /** Celular de contacto (lo agrega el titular en la app o el staff en el dashboard). */

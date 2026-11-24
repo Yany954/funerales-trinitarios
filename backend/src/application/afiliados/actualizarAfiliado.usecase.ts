@@ -3,6 +3,7 @@ import { MetadataCambio } from "../../domain/value-objects/metadata-cambio";
 import { AfiliadosRepository } from "../ports/afiliados.repository";
 import { parsearFechaValida } from "../../domain/value-objects/fecha";
 import { normalizarCelular } from "../../domain/value-objects/celular";
+import { contarBeneficiariosQueOcupanCupo } from "../../domain/value-objects/cupo-beneficiarios";
 
 export interface ActualizarAfiliadoInput {
   id: string;
@@ -18,15 +19,28 @@ export interface ActualizarAfiliadoInput {
   ubicacion?: string; // "" = quitar (queda la sede)
   observaciones?: string;
   celular?: string; // "" = quitar
+  antiguo?: boolean;
 }
 
+/** `limiteNormal`: cupo del plan sin la categoría antiguo; se usa al desmarcarla. */
 export async function actualizarAfiliado(
   repo: AfiliadosRepository,
   input: ActualizarAfiliadoInput,
-  metadata: MetadataCambio
+  metadata: MetadataCambio,
+  limiteNormal?: number
 ): Promise<Afiliado> {
-const { id, fechaAfiliacionReal, fechaNacimiento, celular, ...resto } = input;
+const { id, fechaAfiliacionReal, fechaNacimiento, celular, antiguo, ...resto } = input;
 const cambios: Partial<Omit<Afiliado, "id">> = { ...resto, metadata };
+if (antiguo !== undefined) {
+  cambios.antiguo = antiguo === true;
+  if (!cambios.antiguo && limiteNormal !== undefined) {
+    const actual = await repo.obtenerPorId(id);
+    const ocupados = contarBeneficiariosQueOcupanCupo(actual?.beneficiarios ?? [], new Date().getUTCFullYear());
+    if (ocupados > limiteNormal) {
+      throw new Error(`No se puede quitar "Antiguo": tiene ${ocupados} beneficiarios y el cupo normal de su plan es ${limiteNormal}. Retira los que sobran primero.`);
+    }
+  }
+}
 if (celular !== undefined) {
   const limpio = celular.trim() === "" ? "" : normalizarCelular(celular);
   if (limpio === null) throw new Error("El celular debe tener 10 números y empezar por 3.");

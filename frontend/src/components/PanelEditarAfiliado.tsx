@@ -24,6 +24,7 @@ export default function PanelEditarAfiliado({ afiliado, planes, onCerrar }: Prop
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conSeguro, setConSeguro] = useState(afiliado.tieneSeguroVida);
+  const [antiguo, setAntiguo] = useState(!!afiliado.antiguo);
   // Activar un seguro que nunca tuvo pide precio, beneficiario y primer pago.
   const activandoSeguroNuevo = conSeguro && !afiliado.seguroVida;
   const [ubicacionSeleccionada, setUbicacionSeleccionada] = useState(afiliado.ubicacion ?? afiliado.vereda ?? "");
@@ -60,6 +61,7 @@ export default function PanelEditarAfiliado({ afiliado, planes, onCerrar }: Prop
         valorCuotaMensual: Number(form.get("valorCuotaMensual")),
         celular: String(form.get("celular") ?? "").trim(),
         tieneSeguroVida: conSeguro,
+        antiguo,
       });
       if (seguroNuevo) {
         await guardarSeguroVida({ afiliadoId: afiliado.id, ...seguroNuevo });
@@ -101,6 +103,10 @@ export default function PanelEditarAfiliado({ afiliado, planes, onCerrar }: Prop
           <input name="celular" type="tel" inputMode="tel" defaultValue={afiliado.celular ?? ""} placeholder="Ej. 300 123 4567" aria-label="Celular" className="w-full rounded-lg border border-vino-100 px-3 py-2 text-sm" />
           <label className="block text-xs text-tinta/70">Cuota mensual que paga</label>
           <CampoPrecio name="valorCuotaMensual" required valorInicial={afiliado.valorCuotaMensual} placeholder="Cuota mensual" />
+          <label className="flex items-start gap-2 text-sm text-tinta/70">
+            <input type="checkbox" checked={antiguo} onChange={(e) => setAntiguo(e.target.checked)} className="mt-0.5" />
+            <span>Afiliado antiguo <span className="block text-xs">Hasta 20 beneficiarios sin cobrar $10.000 adicionales. No cambia su cuota.</span></span>
+          </label>
           <label className="flex items-center gap-2 text-sm text-tinta/70">
             <input type="checkbox" checked={conSeguro} onChange={(e) => setConSeguro(e.target.checked)} />
             Tiene seguro de vida

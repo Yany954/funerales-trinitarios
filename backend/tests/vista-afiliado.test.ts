@@ -151,7 +151,15 @@ describe("beneficios del plan", () => {
   it("los editados en el dashboard tienen prioridad; un plan desconocido no trae nada", async () => {
     const { beneficiosDelPlan } = await import("../src/domain/value-objects/beneficios-plan");
     assert.deepEqual(beneficiosDelPlan("Girasol", ["  Solo esto  ", ""]), ["Solo esto"]);
-    assert.deepEqual(beneficiosDelPlan("Integral", undefined), []);
+    assert.deepEqual(beneficiosDelPlan("Plan Desconocido", undefined), []);
+  });
+
+  it("Integral trae su lista completa y sin el auxilio de $1.000.000", async () => {
+    const { beneficiosDelPlan } = await import("../src/domain/value-objects/beneficios-plan");
+    const integral = beneficiosDelPlan("Plan Integral", undefined);
+    assert.equal(integral.length, 13);
+    assert.ok(integral.includes("Bóveda en arrendamiento por cuatro (4) años y tapada."));
+    assert.ok(!integral.some((b) => /auxilio|1\.000\.000/i.test(b)));
   });
 
   it("la vista del titular incluye los beneficios de su plan", () => {

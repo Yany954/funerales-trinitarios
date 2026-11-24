@@ -89,6 +89,8 @@ export interface Afiliado {
   seguroVida?: SeguroVida;
   /** Titular que solo tiene seguro de vida, sin plan exequial. */
   soloSeguro?: boolean;
+  /** Afiliado antiguo: conserva su cuota y puede tener hasta 20 beneficiarios sin cobro adicional. */
+  antiguo?: boolean;
   /** Celular de contacto (lo puede agregar el titular desde la app). */
   celular?: string;
   /** Foto que sube el titular desde la app. */
@@ -167,6 +169,7 @@ export interface CrearAfiliadoInput {
   seguroVida?: SeguroVidaEntrada;
   aseguradora?: string;
   observaciones?: string;
+  antiguo?: boolean;
 }
 
 export interface ActualizarAfiliadoInput {
@@ -183,6 +186,7 @@ export interface ActualizarAfiliadoInput {
   observaciones?: string;
   ubicacion?: string;
   celular?: string; // "" = quitar
+  antiguo?: boolean;
 }
 
 export interface ActualizarBeneficiariosInput {

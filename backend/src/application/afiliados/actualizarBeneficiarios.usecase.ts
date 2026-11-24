@@ -4,7 +4,7 @@ import { claveBeneficiario } from "../../domain/value-objects/beneficiario-clave
 import {
   LIMITE_BENEFICIARIOS_POR_ANIO,
   ajusteCuotaPorAdicionales,
-  contarBeneficiariosQueOcupanCupo,
+  contarUsoDeCupo,
 } from "../../domain/value-objects/cupo-beneficiarios";
 import { AfiliadosRepository } from "../ports/afiliados.repository";
 import { parsearFechaValida } from "../../domain/value-objects/fecha";
@@ -55,7 +55,7 @@ export async function actualizarBeneficiarios(
       parentesco: entrada.parentesco,
       cedula: entrada.cedula ?? "",
       fechaNacimiento,
-      adicional: entrada.adicional || undefined,
+      adicional: (!actual.antiguo && entrada.adicional) || undefined, // a los antiguos no se les cobra adicional
       fechaAdicion: ahora,
     };
   });
@@ -65,10 +65,12 @@ export async function actualizarBeneficiarios(
   const conservados = actual.beneficiarios.filter((b) => !usados.has(b) && (b.fallecido || estaRetirado(b)));
   const beneficiariosNuevos = [...nuevos, ...conservados];
 
-  const ocupados = contarBeneficiariosQueOcupanCupo(beneficiariosNuevos, ahora.getFullYear());
+  const ocupados = contarUsoDeCupo(beneficiariosNuevos, ahora.getUTCFullYear(), actual.antiguo);
   if (ocupados > limite) {
     throw new Error(
-      `El límite de este plan es de ${limite} beneficiarios por año. Esta lista tendría ${ocupados}. Para agregar más, marca el pago de $10.000/mes por beneficiario adicional.`
+      actual.antiguo
+        ? `Un afiliado antiguo puede tener máximo ${limite} beneficiarios. Esta lista tendría ${ocupados}.`
+        : `El límite de este plan es de ${limite} beneficiarios por año. Esta lista tendría ${ocupados}. Para agregar más, marca el pago de $10.000/mes por beneficiario adicional.`
     );
   }
 
