@@ -29,7 +29,7 @@ export const UBICACIONES_POR_SEDE: Record<string, string[]> = {
     "La Mata",
     "Simaña",
   ],
-  Tamalameque: ["Antequera", "Brisas", "Pasacorriendo"],
+  Tamalameque: ["Antequera", "Brisas", "Pasacorriendo", "La Boca"],
 };
 
 /** Ubicación que se muestra: la elegida, la vereda de registros viejos, o la sede por defecto. */

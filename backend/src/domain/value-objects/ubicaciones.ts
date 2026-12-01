@@ -20,5 +20,5 @@ export const UBICACIONES_POR_SEDE: Record<string, string[]> = {
     "La Mata",
     "Simaña",
   ],
-  Tamalameque: ["Antequera", "Brisas", "Pasacorriendo"],
+  Tamalameque: ["Antequera", "Brisas", "Pasacorriendo", "La Boca"],
 };

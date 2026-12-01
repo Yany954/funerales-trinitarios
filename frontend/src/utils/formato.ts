@@ -50,3 +50,19 @@ export function desglosarPeriodo(periodo: string, fechaPago: unknown): { mes: nu
   const f = new Date(fechaPago as string);
   return { anio: f.getFullYear(), mes: idx >= 0 ? idx + 1 : f.getMonth() + 1 };
 }
+
+/**
+ * Del pago más reciente al más viejo. Si varios meses se pagaron el mismo día,
+ * desempata el mes cubierto (si no, salen en cualquier orden).
+ */
+export function ordenarPagosRecientes<T extends { fecha: unknown; periodoCubierto: string }>(pagos: T[]): T[] {
+  const dia = (p: T) => {
+    const f = new Date(p.fecha as string);
+    return isNaN(f.getTime()) ? "" : f.toISOString().slice(0, 10);
+  };
+  const mesCubierto = (p: T) => {
+    const { anio, mes } = desglosarPeriodo(p.periodoCubierto, p.fecha);
+    return anio * 12 + mes;
+  };
+  return [...pagos].sort((a, b) => dia(b).localeCompare(dia(a)) || mesCubierto(b) - mesCubierto(a));
+}

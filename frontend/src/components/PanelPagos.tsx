@@ -15,7 +15,7 @@ import SubirFoto from "./SubirFoto";
 import CampoPrecio from "./CampoPrecio";
 import { useRol } from "../auth/RolContext";
 import { confirmarEliminar } from "../utils/confirmar";
-import { formatoFecha, formatoPesos, formatoPeriodo, desglosarPeriodo, MESES } from "../utils/formato";
+import { formatoFecha, formatoPesos, formatoPeriodo, desglosarPeriodo, ordenarPagosRecientes, MESES } from "../utils/formato";
 import type { Afiliado, Pago } from "../types";
 import Swal from "sweetalert2";
 interface Props {
@@ -49,7 +49,7 @@ export default function PanelPagos({ afiliado, tipo = "plan", onCerrar }: Props)
 
   async function cargar() {
     try {
-      setPagos(await api.listar(afiliado.id));
+      setPagos(ordenarPagosRecientes(await api.listar(afiliado.id)));
     } catch (err) {
       console.error("Error cargando pagos:", err);
     } finally {
